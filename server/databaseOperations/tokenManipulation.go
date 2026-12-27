@@ -32,6 +32,19 @@ func TokenIsValid(signature string, db *sql.DB) bool {
 	return true
 }
 
+// UserIdFromToken returns the id of the user a valid token belongs to, or false when the token is invalid
+func UserIdFromToken(signature string, db *sql.DB) (int, bool) {
+	if !TokenIsValid(signature, db) {
+		return 0, false
+	}
+
+	var id int
+	if err := db.QueryRow("SELECT id FROM tokens WHERE signature = ?", signature).Scan(&id); err != nil {
+		return 0, false
+	}
+	return id, true
+}
+
 func TokenExists(id int, db *sql.DB) bool {
 	_, err := GetToken(id, db)
 	if err == nil {

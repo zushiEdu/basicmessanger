@@ -195,7 +195,14 @@ function openUndefinedChat() {
             'Authorization': `Bearer ${sessionStorage.getItem('token')}`
         },
     })
-        .then(response => response.json())
+        .then(response => {
+            if (response.status === 403) {
+                logout()
+                throw new Error("Token is invalid")
+            }
+
+            return response.json()
+        })
         .then(data => {
             if (data.message === "User not found") {
                 alert("User not found")

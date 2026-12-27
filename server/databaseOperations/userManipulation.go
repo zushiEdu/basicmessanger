@@ -24,21 +24,6 @@ func UserExistsId(id int, db *sql.DB) bool {
 	return false
 }
 
-// UserExistsEmail checks if a user exists with a provided email
-func UserExistsEmail(email string, db *sql.DB) bool {
-	rows, err := db.Query("SELECT email FROM users WHERE email = ?", email)
-
-	if err != nil {
-		log.Fatalf("Error: %s", err)
-	}
-
-	if rows.Next() {
-		return true
-	}
-
-	return false
-}
-
 func CreateUser(user types.User, db *sql.DB) (int, error) {
 	rows, _ := db.Query("SELECT email from users WHERE email = ?", user.Email)
 	if !rows.Next() {
@@ -113,36 +98,15 @@ func GetUserPass(email string, db *sql.DB) (string, int) {
 }
 
 func GetUser(email string, db *sql.DB) ([]types.SmallUser, error) {
-	if email == "" {
-		rows, _ := db.Query("SELECT * FROM users")
-
-		var users []types.SmallUser
-
-		for rows.Next() {
-			var id, firstName, lastName, password string
-			err := rows.Scan(&id, &firstName, &lastName, &email, &password)
-			if err != nil {
-				return []types.SmallUser{}, err
-			}
-			cleanedId, _ := strconv.Atoi(id)
-			users = append(users, types.SmallUser{Id: cleanedId, FirstName: firstName, LastName: lastName})
-		}
-
-		return users, nil
-	} else {
-		row, _ := db.Query("SELECT * FROM users WHERE email = ?", email)
-		if row.Next() {
-			var id, firstName, lastName, password string
-			err := row.Scan(&id, &firstName, &lastName, &email, &password)
-			if err != nil {
-				return []types.SmallUser{}, err
-			}
-			cleanedId, _ := strconv.Atoi(id)
-			return []types.SmallUser{{Id: cleanedId, FirstName: firstName, LastName: lastName}}, nil
-		} else {
-			return []types.SmallUser{}, errors.New("User not found")
-		}
+	var user types.SmallUser
+	err := db.QueryRow("SELECT id, first_name, last_name FROM users WHERE email = ?", email).Scan(&user.Id, &user.FirstName, &user.LastName)
+	if errors.Is(err, sql.ErrNoRows) {
+		return []types.SmallUser{}, errors.New("User not found")
 	}
+	if err != nil {
+		return []types.SmallUser{}, err
+	}
+	return []types.SmallUser{user}, nil
 }
 
 // EditUser Edits users in db argument based on ID provided in user argument
@@ -170,16 +134,27 @@ func EditUser(user types.User, db *sql.DB) error {
 	return nil
 }
 
-// DeleteUser Deletes user in db argument based on provided email argument
-func DeleteUser(email string, db *sql.DB) error {
-	if UserExistsEmail(email, db) {
-		_, err := db.Exec("DELETE FROM users WHERE email = ?", email)
-		if err != nil {
-			log.Fatalf("Error: %s", err)
-			return err
-		}
-	} else {
+// DeleteUser Deletes the user with the provided id and their tokens
+func DeleteUser(id int, db *sql.DB) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	if _, err = tx.Exec("DELETE FROM tokens WHERE id = ?", id); err != nil {
+		return err
+	}
+	result, err := tx.Exec("DELETE FROM users WHERE id = ?", id)
+	if err != nil {
+		return err
+	}
+	deleted, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if deleted == 0 {
 		return errors.New("user does not exist")
 	}
-	return nil
+	return tx.Commit()
 }
