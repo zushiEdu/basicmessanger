@@ -40,9 +40,14 @@ func UserExistsEmail(email string, db *sql.DB) bool {
 }
 
 func CreateUser(user types.User, db *sql.DB) (int, error) {
+	passwordHash, err := smallFunctions.HashPassword(user.Password)
+	if err != nil {
+		return -1, err
+	}
+
 	rows, _ := db.Query("SELECT email from users WHERE email = ?", user.Email)
 	if !rows.Next() {
-		_, err := db.Exec("INSERT INTO users (first_name, last_name, email, password) VALUES(?,?,?,?)", user.FirstName, user.LastName, user.Email, user.Password)
+		_, err := db.Exec("INSERT INTO users (first_name, last_name, email, password) VALUES(?,?,?,?)", user.FirstName, user.LastName, user.Email, passwordHash)
 
 		if err != nil {
 			log.Fatalf("Error: %s", err)
@@ -145,8 +150,13 @@ func GetUser(email string, db *sql.DB) ([]types.SmallUser, error) {
 	}
 }
 
-// EditUser Edits users in db argument based on ID provided in user argument
+// EditUser Edits users in db argument based on ID provided in user argument, and deletes their tokens
 func EditUser(user types.User, db *sql.DB) error {
+	passwordHash, err := smallFunctions.HashPassword(user.Password)
+	if err != nil {
+		return err
+	}
+
 	// User with the new email already exists and is not itself
 	rows, err := db.Query("SELECT email from users WHERE email = ? AND id != ?", user.Email, user.Id)
 
@@ -158,11 +168,19 @@ func EditUser(user types.User, db *sql.DB) error {
 	if rows.Next() != true {
 		// User does not change its email to a conflicting one or is not changing it
 		if UserExistsId(user.Id, db) {
-			_, err = db.Exec("UPDATE users SET first_name = ?, last_name = ?, email = ?, password = ? WHERE id = ?", user.FirstName, user.LastName, user.Email, user.Password, user.Id)
+			tx, err := db.Begin()
 			if err != nil {
-				log.Fatalf("Error: %s", err)
 				return err
 			}
+			defer tx.Rollback()
+
+			if _, err = tx.Exec("UPDATE users SET first_name = ?, last_name = ?, email = ?, password = ? WHERE id = ?", user.FirstName, user.LastName, user.Email, passwordHash, user.Id); err != nil {
+				return err
+			}
+			if _, err = tx.Exec("DELETE FROM tokens WHERE id = ?", user.Id); err != nil {
+				return err
+			}
+			return tx.Commit()
 		}
 	} else {
 		return errors.New("user with this email already exists")
