@@ -21,6 +21,9 @@ func Server() {
 	}
 
 	SetAwaitTermination()
-	databaseOperations.ConnectToDB(env.DBUser, env.DBPass, env.DBHost, env.DBPort, env.DBName)
+	db := databaseOperations.ConnectToDB(env.DBUser, env.DBPass, env.DBHost, env.DBPort, env.DBName)
+	if err := databaseOperations.HashPlaintextPasswords(db); err != nil {
+		log.Fatalf("Cannot hash plaintext passwords because %s", err)
+	}
 	routers.Activate()
 }

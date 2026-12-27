@@ -1,9 +1,11 @@
 package api
 
 import (
+	"errors"
 	"fmt"
 	"github.com/gin-gonic/gin"
 	"main/databaseOperations"
+	"main/smallFunctions"
 	"main/types"
 	"net/http"
 	"strings"
@@ -26,6 +28,8 @@ func CreateUserHandler(ctx *gin.Context) {
 	id, err := databaseOperations.CreateUser(user, databaseOperations.GetDB())
 	if err == nil {
 		ctx.JSON(http.StatusOK, gin.H{"message": "Success", "id": id})
+	} else if errors.Is(err, smallFunctions.ErrPasswordLength) {
+		ctx.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
 	} else {
 		// **Should** always be user with email already exists
 		ctx.JSON(http.StatusConflict, gin.H{"message": err.Error()})
@@ -53,6 +57,8 @@ func EditUserHandler(ctx *gin.Context) {
 	err := databaseOperations.EditUser(user, db)
 	if err == nil {
 		ctx.JSON(http.StatusOK, gin.H{"message": "Success"})
+	} else if errors.Is(err, smallFunctions.ErrPasswordLength) {
+		ctx.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
 	} else {
 		ctx.JSON(http.StatusConflict, gin.H{"message": err.Error()})
 	}

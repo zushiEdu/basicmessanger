@@ -107,8 +107,6 @@ let confirmPasswordCreate = document.getElementById('passwordCreateConfirm')
 function tryCreateAccount() {
     let options = { firstName: firstNameCreate.value, lastName: lastNameCreate.value, email: emailCreate.value, password: passwordCreate.value };
 
-    console.log(JSON.stringify(options))
-
     if (passwordCreate.value === confirmPasswordCreate.value) {
         fetch(url + `users`, {
             method: 'POST',
@@ -118,6 +116,9 @@ function tryCreateAccount() {
                 if (response.status === 409) {
                     alert("Account with email already exists")
                     throw new Error("Could not create account")
+                } else if (response.status === 400) {
+                    alert("Password must be between 1 and 72 bytes")
+                    throw new Error("Could not create account")
                 } else if (response.ok) {
                     menuState = "loginScreen"
                     alert("Created new account successfully.")
@@ -126,7 +127,7 @@ function tryCreateAccount() {
                     lastNameCreate.value = ""
                     emailCreate.value = ""
                     passwordCreate.value = ""
-                    confirmPasswordCreate = ""
+                    confirmPasswordCreate.value = ""
                 }
             })
             .catch(error => console.error('Error:', error));

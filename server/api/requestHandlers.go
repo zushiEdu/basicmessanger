@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/gin-gonic/gin"
 	"main/databaseOperations"
+	"main/smallFunctions"
 	"main/types"
 	"net/http"
 )
@@ -19,9 +20,9 @@ func LoginHandler(ctx *gin.Context) {
 	}
 
 	db := databaseOperations.GetDB()
-	password, id := databaseOperations.GetUserPass(request.Email, db)
+	passwordHash, id := databaseOperations.GetUserPass(request.Email, db)
 
-	if password == request.Password {
+	if smallFunctions.PasswordMatches(passwordHash, request.Password) {
 		if databaseOperations.TokenExists(id, db) {
 			token, err := databaseOperations.GetToken(id, db)
 			if err == nil {
