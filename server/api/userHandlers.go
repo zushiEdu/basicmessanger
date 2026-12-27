@@ -9,6 +9,10 @@ import (
 	"strings"
 )
 
+func bearerToken(ctx *gin.Context) string {
+	return strings.TrimPrefix(ctx.GetHeader("Authorization"), "Bearer ")
+}
+
 func CreateUserHandler(ctx *gin.Context) {
 	fmt.Println("Got create user request")
 
@@ -31,6 +35,13 @@ func CreateUserHandler(ctx *gin.Context) {
 func EditUserHandler(ctx *gin.Context) {
 	fmt.Println("Got edit user request")
 
+	db := databaseOperations.GetDB()
+	userId, loggedIn := databaseOperations.UserIdFromToken(bearerToken(ctx), db)
+	if !loggedIn {
+		ctx.JSON(http.StatusForbidden, gin.H{"message": "Invalid token"})
+		return
+	}
+
 	var user types.User
 	if err := ctx.ShouldBindJSON(&user); err != nil {
 		ctx.JSON(400, gin.H{"message": err.Error()})
@@ -38,7 +49,8 @@ func EditUserHandler(ctx *gin.Context) {
 		return
 	}
 
-	err := databaseOperations.EditUser(user, databaseOperations.GetDB())
+	user.Id = userId
+	err := databaseOperations.EditUser(user, db)
 	if err == nil {
 		ctx.JSON(http.StatusOK, gin.H{"message": "Success"})
 	} else {
@@ -52,10 +64,19 @@ func GetUserHandler(ctx *gin.Context) {
 	mode := ctx.Query("mode")
 	email := ctx.Query("email")
 
-	token := strings.TrimPrefix(ctx.GetHeader("Authorization"), "Bearer ")
+	token := bearerToken(ctx)
 
 	db := databaseOperations.GetDB()
+	if !databaseOperations.TokenIsValid(token, db) {
+		ctx.JSON(http.StatusForbidden, gin.H{"message": "Invalid token"})
+		return
+	}
+
 	if mode == "single" {
+		if email == "" {
+			ctx.JSON(http.StatusBadRequest, gin.H{"message": "Email is required"})
+			return
+		}
 		user, err := databaseOperations.GetUser(email, db)
 		if err == nil {
 			ctx.JSON(http.StatusOK, gin.H{"message": "Success", "data": user})
@@ -63,12 +84,8 @@ func GetUserHandler(ctx *gin.Context) {
 			ctx.JSON(http.StatusConflict, gin.H{"message": err.Error()})
 		}
 	} else if mode == "multi" {
-		if databaseOperations.TokenIsValid(token, db) {
-			list := databaseOperations.GetIdList(token, db)
-			ctx.JSON(http.StatusOK, gin.H{"message": "Success", "data": list})
-		} else {
-			ctx.JSON(http.StatusForbidden, gin.H{"message": "Invalid token"})
-		}
+		list := databaseOperations.GetIdList(token, db)
+		ctx.JSON(http.StatusOK, gin.H{"message": "Success", "data": list})
 	} else {
 		ctx.JSON(http.StatusConflict, gin.H{"message": "Invalid request"})
 	}
@@ -77,14 +94,14 @@ func GetUserHandler(ctx *gin.Context) {
 func DeleteUserHandler(ctx *gin.Context) {
 	fmt.Println("Got delete user request")
 
-	var email types.Email
-	if err := ctx.ShouldBindJSON(&email); err != nil {
-		ctx.JSON(400, gin.H{"message": err.Error()})
-		fmt.Println("Could not process request body")
+	db := databaseOperations.GetDB()
+	userId, loggedIn := databaseOperations.UserIdFromToken(bearerToken(ctx), db)
+	if !loggedIn {
+		ctx.JSON(http.StatusForbidden, gin.H{"message": "Invalid token"})
 		return
 	}
 
-	err := databaseOperations.DeleteUser(email.Email, databaseOperations.GetDB())
+	err := databaseOperations.DeleteUser(userId, db)
 	if err == nil {
 		ctx.JSON(http.StatusOK, gin.H{"message": "Success"})
 	} else {
